@@ -34,6 +34,7 @@ class musicEngine:
         self.current_pos = 0.0
 
         self.playlist = playlist
+        self.pathDir = pathDir          # ★ 存下来，saveState 要用
         self.currentIndex = 0
         self.playMode = self.MODE_SINGLE
         self.seek_accumulator = 0
@@ -41,26 +42,26 @@ class musicEngine:
         self.destination = ""
         self.loadJump = 0.0
 
-        # 创建 cache
-        self.handler = cacheHandler("metadata_cache.json", pathDir)
-        if os.path.exists("metadata_cache.json"):
-            self.cache = self.handler.readJson()
-            songLists = self.cache.keys()
-            # 用 normalizePath 统一路径格式再比较
-            normalized_playlist = set(normalizePath(p) for p in playlist)
-            normalized_cache = set(normalizePath(s) for s in songLists)
-            added = normalized_playlist - normalized_cache
-            removed = normalized_cache - normalized_playlist
-
-            if added or removed:
-                log(f"新增 {len(added)} 首，删除 {len(removed)} 首，重建缓存", "debug")
+        # ★ 缓存只对“有 playlist”的情况建；空 playlist 跳过，loadState 之后再补
+        self.cache = {}
+        if playlist:
+            self.handler = cacheHandler("metadata_cache.json", pathDir)
+            if os.path.exists("metadata_cache.json"):
+                self.cache = self.handler.readJson()
+                songLists = self.cache.keys()
+                normalized_playlist = set(normalizePath(p) for p in playlist)
+                normalized_cache = set(normalizePath(s) for s in songLists)
+                added = normalized_playlist - normalized_cache
+                removed = normalized_cache - normalized_playlist
+                if added or removed:
+                    log(f"新增 {len(added)} 首，删除 {len(removed)} 首，重建缓存", "debug")
+                    self.handler.writeJson()
+                    self.cache = self.handler.readJson()
+                else:
+                    log("缓存与当前目录一致", "debug")
+            else:
                 self.handler.writeJson()
                 self.cache = self.handler.readJson()
-            else:
-                log("缓存与当前目录一致", "debug")
-        else:
-            self.handler.writeJson()
-            self.cache = self.handler.readJson()
 
         self.init_engine()
         self.running = True
@@ -436,6 +437,7 @@ class musicEngine:
             volume = 0.7
 
         state = {
+            "playlistDir": os.path.abspath(self.pathDir),   # ★ 新增
             "wasPlaying": self.isPlaying,
             "wasPaused": self.isPaused,
             "timeDuration": self.current_pos,
@@ -452,11 +454,34 @@ class musicEngine:
         if not os.path.exists("stateBeforeExit.json"):
             return False
 
-        with open("stateBeforeExit.json", "r", encoding='utf-8') as f:
-            state = json.load(f)
+        try:
+            with open("stateBeforeExit.json", "r", encoding='utf-8') as f:
+                state = json.load(f)
+        except (json.JSONDecodeError, OSError) as e:
+            log(f"state 文件损坏: {e}", "debug")
+            return False
 
-        self.playlist = state.get("playlist", self.playlist)
+        playlist = state.get("playlist", [])
+        if not playlist:
+            log("state 里没有 playlist，忽略", "debug")
+            return False
+
+        # 用 state 的 playlistDir 恢复，没有则用当前 pathDir
+        self.pathDir = state.get("playlistDir", self.pathDir)
+        self.playlist = playlist
         self.currentIndex = state.get("currentIndex", 0)
+        if not (0 <= self.currentIndex < len(self.playlist)):
+            self.currentIndex = 0
+
+        # 补建缓存（__init__ 里空 playlist 跳过了）
+        if not self.cache:
+            self.handler = cacheHandler("metadata_cache.json", self.pathDir)
+            if os.path.exists("metadata_cache.json"):
+                self.cache = self.handler.readJson()
+            else:
+                self.handler.writeJson()
+                self.cache = self.handler.readJson()
+
         self.loadJump = state.get("timeDuration", 0.0)
         if self.loadJump < 0:
             self.loadJump = 0.0
@@ -472,17 +497,13 @@ class musicEngine:
 
         pygame.mixer.music.stop()
         self.loadSong(self.playlist[self.currentIndex], keep_position=True)
-        pygame.mixer.music.load(self.playlist[self.currentIndex])
         self.play_start_pos = self.loadJump
-
         self.play()
-
         if not self.isPlaying or self.isPaused:
             self.pause()
 
         log(f"已恢复播放列表 ({len(self.playlist)} 首歌)", "debug")
         showLists(self.currentIndex, self.playlist, self.cache)
-
         return True
 
     def get_progress_bar(self, length=50):
