@@ -10,7 +10,7 @@ import json
 from fileHandler import cacheHandler, M3UHandler
 from utils import getFileMetadata, _format_time, normalizePath
 from ui import showLists, progressBar
-from config import DEBUG, log
+from config import DEBUG, log, ASCII
 
 
 class musicEngine:
@@ -32,6 +32,7 @@ class musicEngine:
         self.timeImagine = 10.0
         self.play_start_pos = 0.0
         self.current_pos = 0.0
+        self.last_bar_len = 0
 
         self.playlist = playlist
         self.pathDir = pathDir          # ★ 存下来，saveState 要用
@@ -506,7 +507,7 @@ class musicEngine:
         showLists(self.currentIndex, self.playlist, self.cache)
         return True
 
-    def get_progress_bar(self, length=50):
+    def get_progress_bar(self, length=None):
         pos_offset = pygame.mixer.music.get_pos() / 1000.0
         if pos_offset < 0:
             pos_offset = 0
@@ -515,13 +516,30 @@ class musicEngine:
 
         percent = self.current_pos / self.duration if self.duration > 0 else 0
         percent = max(0, min(1, percent))
+
+        # 1. 动态获取终端宽度
+        try:
+            terminal_width = os.get_terminal_size().columns
+        except OSError:
+            terminal_width = 80  # 默认兜底
+
+        # 2. 计算进度条本身的长短
+        if length is None:
+            # 预留出固定的前后缀长度：比如 [bar] 100.0% 00:00/00:00  info
+            # 假定前后缀大概占 65 字符
+            length = max(10, terminal_width - 65)
+
+
         filled = int(percent * length)
-        bar = "█" * filled + "░" * (length - filled)
+        if not ASCII: bar = "█" * filled + "░" * (length - filled)
+        else: bar = "=" * (filled-1) + ">" + "-" * (length - filled)
 
         info = f"{self.audioArtist} - {self.audioTitle}"
         if self.AudioAlbum and self.AudioAlbum != "未知专辑":
             info += f" [ {self.AudioAlbum} ]"
 
+        info_max_width = max(10, terminal_width - (length + 25))
+        
         display_info, self.scroll_offset, self.scroll_counter = progressBar(
             info,
             self.scroll_offset,

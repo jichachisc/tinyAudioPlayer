@@ -2,6 +2,7 @@ import sys
 
 # 检查是否以调试模式运行
 DEBUG = "--debug" in sys.argv
+ASCII = "--ascii" in sys.argv
 
 def log(msg, level="info"):
     """统一的日志输出"""
