@@ -1,4 +1,10 @@
+import builtins
+_original_print = builtins.print
+def _void_print(*args, **kwards):
+    pass
+builtins.print = _void_print
 import pygame
+builtins.print = _original_print
 import time
 import os
 import threading
@@ -35,15 +41,15 @@ class musicEngine:
         self.last_bar_len = 0
 
         self.playlist = playlist
-        self.pathDir = pathDir          # ★ 存下来，saveState 要用
+        self.pathDir = pathDir          # 存下来，saveState 要用
         self.currentIndex = 0
-        self.playMode = self.MODE_SINGLE
+        self.playMode = self.MODE_LIST
         self.seek_accumulator = 0
         self.seek_timer = None
         self.destination = ""
         self.loadJump = 0.0
 
-        # ★ 缓存只对“有 playlist”的情况建；空 playlist 跳过，loadState 之后再补
+        # 缓存只对“有 playlist”的情况建；空 playlist 跳过，loadState 之后再补
         self.cache = {}
         if playlist:
             self.handler = cacheHandler("metadata_cache.json", pathDir)
@@ -145,7 +151,6 @@ class musicEngine:
             pygame.mixer.music.stop()
             self.isPlaying = False
             self.isPaused = False
-            self.start_time = None
             log("停止", "debug")
         else:
             log("已经停止或未初始化", "debug")
@@ -376,7 +381,12 @@ class musicEngine:
                 self.nextSong()
 
             try:
+                
                 command = self.Qevent.get(timeout=0.1)
+                if isinstance(command, tuple) and command[0] == "select":
+                    self.currentIndex = int(command[1])
+                    self.loadSong(self.playlist[self.currentIndex])
+                    self.play()
                 if command == "start":
                     self.play()
                 elif command == "toggle":
@@ -430,7 +440,7 @@ class musicEngine:
             except queue.Empty:
                 pass
 
-            print(f"\r{self.get_progress_bar()}", end="")
+            # print(f"\r{self.get_progress_bar()}", end="")
 
     def saveState(self):
         volume = pygame.mixer.music.get_volume()
@@ -449,7 +459,7 @@ class musicEngine:
         }
         with open("stateBeforeExit.json", "w", encoding='utf-8') as f:
             json.dump(state, f, ensure_ascii=False, indent=2)
-        log("已保存此次播放进度至 stateBeforeExit.json", "info")
+        log("已保存此次播放进度至 stateBeforeExit.json", "info", True)
 
     def loadState(self) -> bool:
         if not os.path.exists("stateBeforeExit.json"):
@@ -517,33 +527,50 @@ class musicEngine:
         percent = self.current_pos / self.duration if self.duration > 0 else 0
         percent = max(0, min(1, percent))
 
-        # 1. 动态获取终端宽度
-        try:
-            terminal_width = os.get_terminal_size().columns
-        except OSError:
-            terminal_width = 80  # 默认兜底
+        # # 1. 动态获取终端宽度
+        # try:
+        #     terminal_width = os.get_terminal_size().columns
+        # except OSError:
+        #     terminal_width = 80  # 默认兜底
 
-        # 2. 计算进度条本身的长短
-        if length is None:
-            # 预留出固定的前后缀长度：比如 [bar] 100.0% 00:00/00:00  info
-            # 假定前后缀大概占 65 字符
-            length = max(10, terminal_width - 65)
+        # # 2. 计算进度条本身的长短
+        # if length is None:
+        #     # 预留出固定的前后缀长度：比如 [bar] 100.0% 00:00/00:00  info
+        #     # 假定前后缀大概占 65 字符
+        #     length = max(10, terminal_width - 80)
 
 
-        filled = int(percent * length)
-        if not ASCII: bar = "█" * filled + "░" * (length - filled)
-        else: bar = "=" * (filled-1) + ">" + "-" * (length - filled)
+        # filled = int(percent * length)
+        # if not ASCII: bar = "█" * filled + "░" * (length - filled)
+        # else: 
+        #     if filled: bar = "=" * (filled-1) + ">" + "-" * (length - filled)
+        #     else : bar = "-" * (length)
 
-        info = f"{self.audioArtist} - {self.audioTitle}"
-        if self.AudioAlbum and self.AudioAlbum != "未知专辑":
-            info += f" [ {self.AudioAlbum} ]"
+        # info = f"{self.audioArtist} - {self.audioTitle}"
+        # if self.AudioAlbum and self.AudioAlbum != "未知专辑":
+        #     info += f" [ {self.AudioAlbum} ]"
 
-        info_max_width = max(10, terminal_width - (length + 25))
+        # info_max_width = max(10, terminal_width - (length + 25))
         
-        display_info, self.scroll_offset, self.scroll_counter = progressBar(
-            info,
-            self.scroll_offset,
-            self.scroll_counter
-        )
+        # display_info, self.scroll_offset, self.scroll_counter = progressBar(
+        #     info,
+        #     self.scroll_offset,
+        #     self.scroll_counter
+        # )
 
-        return f"[{bar}] {percent*100:>4.1f}% {_format_time(self.current_pos)}/{_format_time(self.duration)}  {display_info}"
+        # return f"[{bar}] {percent*100:>4.1f}% {_format_time(self.current_pos)}/{_format_time(self.duration)}  {display_info}"
+
+    def snapshot(self):
+        # 让时间动起来
+        self.get_progress_bar()
+        return {
+            "index": self.currentIndex,
+            "title": getattr(self, "audioTitle", "未知"),
+            "artist": getattr(self, "audioArtist", "未知"),
+            "album": getattr(self, "AudioAlbum", ""),
+            "position": self.current_pos, # 读缓存的变量
+            "duration": self.duration,
+            "playing": self.isPlaying,
+            "paused": self.isPaused,
+            "playlist": self.playlist
+        }

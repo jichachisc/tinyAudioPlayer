@@ -4,8 +4,10 @@ import sys
 DEBUG = "--debug" in sys.argv
 ASCII = "--ascii" in sys.argv
 
-def log(msg, level="info"):
+def log(msg, level="info", returnLine = False, refresh=False) -> None:
     """统一的日志输出"""
+    if returnLine: print("",end="\n")
+    if refresh: print("\r", end="")
     if DEBUG:
         # 调试模式：所有信息都输出，带 [DEBUG] 前缀
         print(f"[DEBUG] {msg}")
