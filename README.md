@@ -93,13 +93,6 @@ tinyAudioPlayer/
 └── README.md          # 项目说明
 ```
 
-按键与数据流：
-
-```
-TUI 按键 → MusicApp.action_* → EngineAdapter → queue.Queue
-        → musicEngine.runCommand → pygame.mixer
-```
-
 UI 每 0.1 秒调用一次 `musicEngine.snapshot()`，读取当前曲目、播放状态、进度和列表，再刷新界面。
 
 ## 运行时生成的文件
@@ -130,8 +123,6 @@ UI 每 0.1 秒调用一次 `musicEngine.snapshot()`，读取当前曲目、播�
 | mutagen | 1.47.0 | 读取 MP3 / FLAC / OGG 元数据 |
 | easygui | 0.98.3 | 启动时的目录选择对话框 |
 | m3u_parser | 0.4.2 | 引擎保留的 M3U 播放列表支持 |
-
-> `requirements.txt` 中还保留着旧 CLI 使用的 `pynput` 与 `PyWinCtl`，TUI 运行时不依赖它们。
 
 ## License
 
